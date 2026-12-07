@@ -60,8 +60,11 @@ const FEATURES = [
     id: "thanks-done-reactions",
     name: "「ありがとう」「完了しました」リアクション",
     description: "「了解しました」の右に「🙏 ありがとう」「✅ 完了しました」を追加。押すと元メッセージの下に「2人がありがとう」のように表示",
-    // 真偽オプション（featureOptions に保存。デフォルトON）
-    option: { key: "reactionsHideUnread", type: "checkbox", label: "操作ボタン列の「未読に戻す」を隠す", default: true },
+    // 真偽オプション（featureOptions に保存。どちらもデフォルトON）
+    options: [
+      { key: "reactionsHideUnread", type: "checkbox", label: "操作ボタン列の「未読に戻す」を隠す", default: true },
+      { key: "reactionsThanksMention", type: "checkbox", label: "「ありがとう」に宛先（元の投稿者）のメンションを付ける", default: true },
+    ],
   },
   {
     id: "mark-note-read",

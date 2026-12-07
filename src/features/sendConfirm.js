@@ -118,6 +118,8 @@
     if (t.members < minMembers()) return false;
     const text = t.composer ? t.composer.value : "";
     if (!text.trim()) return false;
+    // 「ありがとう」「完了しました」リアクションの専用メッセージ（不可視タグ入り）は確認しない
+    if (text.includes("\u2063")) return false;
     const hasMention = /@\S/.test(text);
     const hasAll = /@All(?![A-Za-z0-9_])/.test(text);
     return !hasMention || hasAll;

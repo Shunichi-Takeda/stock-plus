@@ -255,7 +255,8 @@
 
   function detectMentionsInOpenChatrooms() {
     for (const room of document.querySelectorAll(SELECTORS.chatroom)) {
-      if (!room.querySelector(SELECTORS.mentionToMe)) continue;
+      // 「ありがとう」等の専用メッセージ（隠れている）の宛先メンションは数えない
+      if (!room.querySelector(".chatListItem:not(.stock-plus-rx-marker) " + SELECTORS.mentionToMe)) continue;
       const recipient = recipientOfChatroom(room);
       if (!recipient) continue;
       const sessionKey = currentTeam() + "::" + matchKey(recipient);

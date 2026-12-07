@@ -4,8 +4,12 @@
  * Stock のリアクション（了解しました・絵文字）はサーバー側で種類が固定されているため、
  * 「専用の小さなメッセージ」を送ることで「🙏 ありがとう」「✅ 完了しました」を表現する。
  *
- *  - 送信するメッセージ: 「🙏 ありがとう\n> 〇〇さん「元メッセージ…」」
+ *  - 送信するメッセージ: 「@〇〇さん: 🙏 ありがとう\n> 〇〇さん「元メッセージ…」」
  *    1行目の末尾に、対象メッセージのIDを不可視文字（ゼロ幅文字）で埋め込む
+ *  - 「ありがとう」には、元メッセージの投稿者への宛先メンションを先頭に付ける（設定でOFFにできる）。
+ *    メンションが無いと、専用メッセージの通知が部屋の全員に飛ぶため、受け取る人だけに絞る。
+ *    不可視タグはメッセージ中のどこにあっても読めるので、メンションは読み取りに影響しない
+ *    （表示では専用メッセージごと隠れるため、メンションも見えない）
  *  - Stock Plus を入れている人: 専用メッセージは非表示になり、元メッセージの下に
  *    「了解しました」と同じ形式（「2人がありがとう」）で表示される。押した人の一覧も同じ形式
  *  - 入れていない人（スマホアプリ等を含む）: 普通のメッセージとしてそのまま読める
@@ -17,6 +21,7 @@
  * ON/OFF とオプションは thanksDoneReactions.js（isolated world）が <html> の属性で渡す:
  *   data-stock-plus-reactions="on|off"
  *   data-stock-plus-reactions-hide-unread="on|off"（「未読に戻す」を隠すか）
+ *   data-stock-plus-reactions-mention="on|off"（「ありがとう」に宛先メンションを付けるか）
  *
  * 単体版の拡張機能「Stock Reactions」（https://github.com/t-tanimo/stock-reactions）と
  * 送受信するメッセージの形式は同じ。両方入っている場合は先に読み込まれた方だけが動く。
@@ -34,11 +39,13 @@
   const isCurrent = () => ROOT.getAttribute("data-stock-plus-rx-instance") === INSTANCE_ID;
   const isEnabled = () => isCurrent() && ROOT.getAttribute("data-stock-plus-reactions") === "on";
   const hideUnread = () => ROOT.getAttribute("data-stock-plus-reactions-hide-unread") !== "off";
+  const mentionEnabled = () => ROOT.getAttribute("data-stock-plus-reactions-mention") !== "off";
 
   // type は送信済みメッセージに埋め込まれるため変更しない（done = 完了しました。旧表記「対応済み」）
+  // mention: 投稿時に、元メッセージの投稿者への宛先メンションを付けるか（設定でOFFにできる）
   const TYPES = {
-    thanks: { label: "ありがとう", undo: "ありがとう解除", emoji: "🙏" },
-    done: { label: "完了しました", undo: "完了解除", emoji: "✅" },
+    thanks: { label: "ありがとう", undo: "ありがとう解除", emoji: "🙏", mention: true },
+    done: { label: "完了しました", undo: "完了解除", emoji: "✅", mention: false },
   };
   const TYPE_ORDER = ["thanks", "done"];
   const PREFIX = "srx1";
@@ -449,11 +456,27 @@
   }
 
   // ---------- 操作 ----------
-  async function addReaction(item, type) {
+  /**
+   * 送信する専用メッセージを組み立てる。
+   * 宛先メンションは「@〇〇さん: 」（Stock の「返信」ボタンが入れる形）で先頭に付ける。
+   */
+  function buildReactionMessage(type, { name, snippet, targetId, mention }) {
     const t = TYPES[type];
-    const name = posterName(item);
-    const quote = name ? `> ${name}さん「${snippetOf(item)}」` : `> 「${snippetOf(item)}」`;
-    await sendMessage(item, `${t.emoji} ${t.label}${encodeTag(type, item.dataset.chatId)}\n${quote}`);
+    const to = mention && name ? `@${name}さん: ` : "";
+    const quote = name ? `> ${name}さん「${snippet}」` : `> 「${snippet}」`;
+    return `${to}${t.emoji} ${t.label}${encodeTag(type, targetId)}\n${quote}`;
+  }
+
+  async function addReaction(item, type) {
+    const meta = chatMeta(item);
+    const mine = meta.userId != null && meta.userId === meta.meId; // 自分の投稿には付けない（自分宛メンションを避ける）
+    const text = buildReactionMessage(type, {
+      name: posterName(item),
+      snippet: snippetOf(item),
+      targetId: item.dataset.chatId,
+      mention: TYPES[type].mention && mentionEnabled() && !mine,
+    });
+    await sendMessage(item, text);
   }
 
   async function removeReaction(item, type) {
@@ -553,7 +576,11 @@
   // ON/OFF・オプションの切り替え（isolated world 側が <html> の属性を書き換える）を即時反映
   new MutationObserver(schedule).observe(ROOT, {
     attributes: true,
-    attributeFilter: ["data-stock-plus-reactions", "data-stock-plus-reactions-hide-unread"],
+    attributeFilter: [
+      "data-stock-plus-reactions",
+      "data-stock-plus-reactions-hide-unread",
+      "data-stock-plus-reactions-mention",
+    ],
   });
   schedule();
 })();
