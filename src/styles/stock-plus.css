@@ -212,6 +212,18 @@ html.stock-plus-favfolder-mode .stocksContent > .stockList:not(.stock-plus-fav-l
   width: 26px;
   height: 26px;
 }
+/* 検索結果の一覧の★: 右上の📌（ピン留め）の下に置き、タイトルと重ならないよう余白を空ける */
+.stock-plus-fav-search-btn {
+  position: absolute;
+  top: 26px;
+  right: 3px;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+}
+.searchStockList .stockListItem__titleBox {
+  padding-right: 28px;
+}
 .stock-plus-fav-meta {
   margin-top: 4px;
   padding: 0 13px; /* Stockのタイトル・フォルダ名と左端を揃える */

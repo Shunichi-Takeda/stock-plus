@@ -3,6 +3,8 @@
  *
  *  - 記事（ノート）ページ右上の「設定（⚙）」の左隣に ★ ボタンを追加し、
  *    お気に入りのON/OFFを切り替える
+ *  - 検索結果の一覧の各ノートにも ★ ボタンを追加し、一覧から直接ON/OFFできる
+ *    （検索結果から開いた記事 /search/{記事ID}/edit でも、記事ページの ★ が使える）
  *  - 左メニューの「新着ノート」の下に「お気に入りの記事」リンクを追加
  *  - リンクを選ぶと、記事一覧の欄をフォルダ名「お気に入りの記事」として、
  *    お気に入り登録した記事の一覧に差し替えて表示する（仮想フォルダ）
@@ -28,6 +30,12 @@
     allStocksLink: ".groupsBody > a.allStocksLnk",
     // 記事一覧の欄（ヘッダー + 一覧）
     stocksContent: ".stocksContent",
+    // 検索結果の一覧（1件ずつの li）と、その中の要素
+    searchItem: ".searchStockList .stockListItem",
+    itemLink: "a.stockListItem__lnkArea",
+    itemArea: ".stockListItem__stockArea",
+    itemTitle: ".stockListItem__titleBox__title",
+    itemGroupName: ".stockListItem__groupNameBox__groupName",
   };
   // ----------------------------------------------------------------------
 
@@ -37,6 +45,7 @@
   const STAR_AREA_CLASS = "stock-plus-fav-area";
   const LINK_CLASS = "stock-plus-fav-lnk";
   const PANEL_CLASS = "stock-plus-fav-panel";
+  const SEARCH_BTN_CLASS = "stock-plus-fav-search-btn";
 
   // FontAwesome（solid）の star。Stockのアイコンと同じ系統
   const STAR_SVG =
@@ -80,16 +89,16 @@
 
   // ---- ルーティング ----------------------------------------------------------
 
-  /** URLからチーム・記事IDを取り出す */
+  /** URLからチーム・記事IDを取り出す（フォルダ一覧の /dashboard/... と、検索結果の /search/{記事ID}/... の両方） */
   function currentRoute() {
     const m = location.pathname.match(
       /^\/teams\/([^/]+)\/dashboard(?:\/([^/]+)\/stocks(?:\/(\d+))?)?/
     );
-    return {
-      team: m ? m[1] : "",
-      folder: m && m[2] ? m[2] : "",
-      stockId: m && m[3] ? m[3] : "",
-    };
+    if (m) {
+      return { team: m[1], folder: m[2] ? m[2] : "", stockId: m[3] ? m[3] : "" };
+    }
+    const s = location.pathname.match(/^\/teams\/([^/]+)\/search(?:\/(\d+))?/);
+    return { team: s ? s[1] : "", folder: "", stockId: s && s[2] ? s[2] : "" };
   }
 
   function stockPath(team, stockId) {
@@ -116,15 +125,14 @@
     return { title, groupName };
   }
 
-  function toggleFavorite() {
-    const { team, stockId } = currentRoute();
+  /** 指定の記事のお気に入りON/OFFを切り替える（infoは新規登録時に保存するタイトル・フォルダ名） */
+  function toggleFavoriteOf(team, stockId, info) {
     if (!team || !stockId) return;
     const list = loadAll();
     const idx = list.findIndex((f) => f.team === team && f.stockId === stockId);
     if (idx >= 0) {
       list.splice(idx, 1);
     } else {
-      const info = currentStockInfo();
       list.push({
         team,
         stockId,
@@ -135,6 +143,11 @@
     }
     saveAll(list);
     scheduleRefresh();
+  }
+
+  function toggleFavorite() {
+    const { team, stockId } = currentRoute();
+    toggleFavoriteOf(team, stockId, currentStockInfo());
   }
 
   /** お気に入り済み記事のタイトル・フォルダ名が変わっていたら保存値を更新する */
@@ -196,6 +209,69 @@
     btn.classList.toggle("active", on);
     const label = on ? "お気に入りから外す（Stock Plus）" : "お気に入りに追加（Stock Plus）";
     if (btn.title !== label) btn.title = label;
+  }
+
+  // ---- 検索結果の一覧の★ボタン ------------------------------------------------
+
+  /** 検索結果の1件（li）から、記事ID・タイトル・フォルダ名を取り出す */
+  function searchItemInfo(li) {
+    const a = li.querySelector(SELECTORS.itemLink);
+    const m = a && (a.getAttribute("href") || "").match(/^\/teams\/([^/]+)\/search\/(\d+)/);
+    if (!m) return null;
+    const titleEl = li.querySelector(SELECTORS.itemTitle);
+    const groupEl = li.querySelector(SELECTORS.itemGroupName);
+    return {
+      team: m[1],
+      stockId: m[2],
+      title: titleEl ? (titleEl.textContent || "").trim() : "",
+      groupName: groupEl ? (groupEl.textContent || "").trim() : "",
+    };
+  }
+
+  /** 検索結果の各ノートに★を付ける（既に付いているものは状態だけ更新） */
+  function ensureSearchStars() {
+    const items = document.querySelectorAll(SELECTORS.searchItem);
+    const favs = new Set(
+      loadAll().map((f) => `${f.team}/${f.stockId}`)
+    );
+    items.forEach((li) => {
+      const info = searchItemInfo(li);
+      const area = li.querySelector(SELECTORS.itemArea);
+      let btn = li.querySelector("." + SEARCH_BTN_CLASS);
+      if (!info || !area) {
+        if (btn) btn.remove();
+        return;
+      }
+      // 旧インスタンスのボタン（ハンドラが無効）や、別のノートの表示に使い回された li のものは作り直す
+      if (
+        btn &&
+        (btn.dataset.stockPlusInstance !== window.StockPlus.instanceId ||
+          btn.dataset.stockId !== info.stockId)
+      ) {
+        btn.remove();
+        btn = null;
+      }
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "stock-plus-fav-btn " + SEARCH_BTN_CLASS;
+        btn.dataset.stockPlusInstance = window.StockPlus.instanceId;
+        btn.dataset.stockId = info.stockId;
+        btn.innerHTML = STAR_SVG;
+        btn.addEventListener("click", (ev) => {
+          // ノートを開く（<a>の遷移）や、Stock側のクリック処理に流さない
+          ev.preventDefault();
+          ev.stopPropagation();
+          const cur = searchItemInfo(li);
+          if (cur) toggleFavoriteOf(cur.team, cur.stockId, cur);
+        });
+        area.appendChild(btn);
+      }
+      const on = favs.has(`${info.team}/${info.stockId}`);
+      btn.classList.toggle("active", on);
+      const label = on ? "お気に入りから外す（Stock Plus）" : "お気に入りに追加（Stock Plus）";
+      if (btn.title !== label) btn.title = label;
+    });
   }
 
   // ---- 左メニューの「お気に入りの記事」リンク ---------------------------------
@@ -392,7 +468,9 @@
     favMode = false;
     document.documentElement.classList.remove(FAV_MODE_CLASS);
     document
-      .querySelectorAll(`.${STAR_AREA_CLASS}, .${LINK_CLASS}, .${PANEL_CLASS}`)
+      .querySelectorAll(
+        `.${STAR_AREA_CLASS}, .${LINK_CLASS}, .${PANEL_CLASS}, .${SEARCH_BTN_CLASS}`
+      )
       .forEach((el) => el.remove());
   }
 
@@ -411,6 +489,7 @@
       if (favMode && currentRoute().folder !== "all") favMode = false;
       document.documentElement.classList.toggle(FAV_MODE_CLASS, favMode);
       ensureStarButton();
+      ensureSearchStars();
       ensureMenuLink();
       ensureFavPanel();
     }, 200);
