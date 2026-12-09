@@ -13,11 +13,6 @@ const FEATURES = [
     description: "返信したメッセージを記録し、一覧をバッジ表示・絞り込み",
   },
   {
-    id: "mentioned",
-    name: "「@me」フィルタ",
-    description: "自分宛メンションのあるメッセージを開いたら記録し、絞り込み",
-  },
-  {
     id: "chatroom-pin",
     name: "チャット画面のピン留めボタン",
     description: "チャットウィンドウのヘッダーからピン留めを切り替え",

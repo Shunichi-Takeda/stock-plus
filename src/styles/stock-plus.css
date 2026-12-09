@@ -16,17 +16,14 @@
 .stock-plus-replied-badge {
   background: #2e9e5b;
 }
-.stock-plus-mentioned-badge {
-  background: #3b7ddd;
-}
 
-/* ---- 以下のStock標準UIへの調整は、返信済み/@meのどちらかがONのときだけ
+/* ---- 以下のStock標準UIへの調整は、返信済みがONのときだけ
         適用する（html.stock-plus-trackers-on はfeatureが付け外しする） ---- */
 
 /* メッセージ一覧モーダルを横に広げ、全タブがフル表記でも1行に収まるようにする
    （右端固定のため左方向に広がる。小さいウィンドウでは画面内に収める） */
 html.stock-plus-trackers-on .chatGroupsModal {
-  /* 全タブが2桁件数でも@meまで1行に収まる最小幅（実測452px+余白） */
+  /* 全タブが2桁件数でも「返信済み」まで1行に収まる幅（Stock標準の「自分宛て」タブ追加後も収まる） */
   width: 490px !important;
   max-width: calc(100vw - 190px);
 }
@@ -57,9 +54,6 @@ html.stock-plus-trackers-on .chatGroupsModal__tabBox__tab {
 }
 .stock-plus-filter-tab.active {
   color: #2e9e5b !important;
-}
-.stock-plus-mentioned-tab.active {
-  color: #3b7ddd !important;
 }
 
 /* チャット詳細画面ヘッダーのピン留めボタン */
