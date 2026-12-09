@@ -1,15 +1,16 @@
 /**
- * Stock Plus - 機能: メッセージトラッキング（返信済み / @me）
+ * Stock Plus - 機能: メッセージトラッキング（返信済み）
  *
- * メッセージ一覧のタブ行（すべて／ノートに紐づく／ノートに紐づかない）の右に
- * 以下のフィルタリンクを追加する:
+ * メッセージ一覧のタブ行（すべて／ノートに紐づく／ノートに紐づかない／自分宛て）の右に
+ * 「返信済み」フィルタリンクを追加する:
  *
- *  - 「返信済み」: 送信操作（送信ボタン / Enter / Cmd+Enter / Ctrl+Enter）と
+ *  - 送信操作（送信ボタン / Enter / Cmd+Enter / Ctrl+Enter）と
  *    「了解しました」ボタンを検知し、自分が返信したスレッドを記録する。
- *  - 「@me」: 自分宛メンション（span.mentionToMe）を含むスレッドを
- *    開いただけで記録する。
  *
- * 共通挙動:
+ * （自分宛メンションのスレッドを絞り込む「@me」は、Stock本体に「自分宛て」フィルタが
+ * 入ったため廃止した）
+ *
+ * 挙動:
  *  - クリックで一覧を該当スレッドだけに絞り込み（再クリック or Stock標準タブで解除）
  *  - 一覧の宛先名に色付きバッジを表示
  *  - 一覧に未読み込みの記録はフィルタON時に末尾へ表示（クリックでタイトル検索）
@@ -48,8 +49,6 @@
     ackButtonText: "了解しました",
     // メッセージ入力欄（チャットウィンドウ内のtextarea全般）
     composer: ".chatroom textarea",
-    // 自分宛メンション（他人宛は span.mention）
-    mentionToMe: ".mentionToMe",
   };
   // ----------------------------------------------------------------------
 
@@ -67,14 +66,6 @@
       badgeText: "✓ 返答済み",
       badgeClass: "stock-plus-replied-badge",
       tabClass: "stock-plus-replied-tab",
-    },
-    {
-      id: "mentioned",
-      label: "@me",
-      store: new window.StockPlus.TtlStore("mentionedMessages"), // TTL 30日
-      badgeText: "@me",
-      badgeClass: "stock-plus-mentioned-badge",
-      tabClass: "stock-plus-mentioned-tab",
     },
   ];
 
@@ -245,24 +236,6 @@
       },
       true
     );
-  }
-
-  // ---- 「@me」の検知（自分宛メンションのあるスレッドを開いたら記録） --------
-
-  const mentionedTracker = TRACKERS[1];
-  // 同一ページ内で同じスレッドを繰り返し記録し続けない（localStorage連打防止）
-  const mentionRecordedInSession = new Set();
-
-  function detectMentionsInOpenChatrooms() {
-    for (const room of document.querySelectorAll(SELECTORS.chatroom)) {
-      if (!room.querySelector(SELECTORS.mentionToMe)) continue;
-      const recipient = recipientOfChatroom(room);
-      if (!recipient) continue;
-      const sessionKey = currentTeam() + "::" + matchKey(recipient);
-      if (mentionRecordedInSession.has(sessionKey)) continue;
-      mentionRecordedInSession.add(sessionKey);
-      record(mentionedTracker, recipient);
-    }
   }
 
   // ---- フィルタタブ ---------------------------------------------------------
@@ -508,7 +481,6 @@
         TRACKERS.some(isTrackerEnabled)
       );
       migrateLegacyEntries();
-      if (isTrackerEnabled(mentionedTracker)) detectMentionsInOpenChatrooms();
       ensureFilterTabs();
       refreshBadges();
       updateTabStates();
@@ -522,12 +494,22 @@
     scheduleRefresh();
   }
 
+  /** 廃止した「@me」の保存データ（localStorage）を片付ける。無ければ何もしない */
+  function removeLegacyMentionedData() {
+    try {
+      localStorage.removeItem("stockPlus.mentionedMessages");
+    } catch (e) {
+      // localStorageが使えなくても動作に影響はない
+    }
+  }
+
   // ---- 機能登録 ----------------------------------------------------------
 
   window.StockPlus.registerFeature({
     id: "replied-messages",
-    name: "メッセージトラッキング（返信済み / @me）",
+    name: "メッセージトラッキング（返信済み）",
     init() {
+      removeLegacyMentionedData();
       initReplyDetection();
       initFilterTabs();
       initObserver();
