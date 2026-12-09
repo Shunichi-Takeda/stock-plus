@@ -18,7 +18,9 @@
  *
  * ノートに紐づかないメッセージの場合は、備考の先頭に「グループ：（グループ名）」を足す
  * （どのグループでのやり取りかが、ノートの代わりに分かるようにするため。本文は残す）。
- * 担当・期限などは、Stock標準の「タスクを作成」の初期値（担当=自分、期限=今日）のまま。
+ * 依頼者は、メッセージの投稿者に設定する（「依頼：○○ >>> 担当：○○」の依頼側を、ダイアログの
+ * メンバー選択から切り替える。投稿者がメンバーに見つからなければ初期値＝自分のまま）。
+ * 担当（対応者）は、Stock標準の初期値＝自分のまま。期限も初期値（今日）のまま。
  *
  * 設定画面のオプション「保存せず、タスク設定画面を開いたままにする」をONにすると、
  * タスク名・備考を入れたところで止めて、保存は利用者が自分で行う（デフォルトOFF=自動保存）。
@@ -48,8 +50,14 @@
     taskNoteLink: ".taskModal__noteLnkBox__lnk",
     // チャットウィンドウの名前（グループ名。1対1のときは相手の名前）
     roomName: "[class*='chatroom__nameBox__name'], .chatroom__nameBox__memberNames",
-    // ダイアログの「依頼：○○ >>> 担当：○○」の名前（担当の初期値は押した本人）
+    // ダイアログの「依頼：○○ >>> 担当：○○」の名前（先頭が依頼者、末尾が担当者。どちらも初期値は押した本人）。
+    // 名前（やアイコン）をクリックするとメンバー選択が開く
     taskMemberName: ".taskModal__membersBox__name",
+    // 依頼者のメンバー選択（項目をクリックすると選択され、画面は自動で閉じる）
+    requesterPicker: ".forRequesterSelect",
+    memberItem: "li.memberListItem",
+    memberItemName: ".memberListItem__nameCell",
+    pickerCloseButton: ".stockModal__closeBtn",
     // メッセージの送信者名
     senderName: ".chatListItem__topBox [class*='chatListItem__topBox__name']",
     taskSaveButton: "button.btn.blue",
@@ -178,6 +186,46 @@
     return null;
   }
 
+  // 名前の照合用: 全角/半角・空白（全角スペース含む）の違いを無視する
+  const normalizeName = (s) => (s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+
+  /**
+   * 依頼者を、メッセージの投稿者に切り替える（ダイアログのメンバー選択を使う）。
+   * 投稿者がメンバー一覧に見つからない（退会済みなど）場合は、選択画面を閉じて初期値のままにする。
+   * @returns {Promise<boolean>} 依頼者が投稿者になったか
+   */
+  async function setRequester(modal, sender) {
+    if (!sender) return false;
+    const want = normalizeName(sender);
+    const requester = modal.querySelectorAll(SELECTORS.taskMemberName)[0];
+    if (!requester) return false;
+    if (normalizeName(requester.textContent) === want) return true; // すでに投稿者
+
+    requester.click();
+    const picker = await waitFor(() => {
+      const p = document.querySelector(SELECTORS.requesterPicker);
+      return p && p.querySelector(SELECTORS.memberItem) ? p : null;
+    }, 3000);
+    if (!picker) return false;
+
+    const item = Array.from(picker.querySelectorAll(SELECTORS.memberItem)).find(
+      (li) => normalizeName(li.querySelector(SELECTORS.memberItemName)?.textContent) === want
+    );
+    if (!item) {
+      picker.querySelector(SELECTORS.pickerCloseButton)?.click();
+      await waitFor(() => !document.querySelector(SELECTORS.requesterPicker + ".show"), 2000);
+      return false;
+    }
+    item.click();
+    const changed = await waitFor(
+      () => normalizeName(modal.querySelectorAll(SELECTORS.taskMemberName)[0]?.textContent) === want,
+      2000
+    );
+    // 選択画面が閉じきるのを待つ（次の操作と重ならないように）
+    await waitFor(() => !document.querySelector(SELECTORS.requesterPicker + ".show"), 2000);
+    return !!changed;
+  }
+
   /** 「対応します！」の本処理 */
   async function takeOn(msg, btn) {
     const room = msg.closest(SELECTORS.chatroom);
@@ -232,6 +280,9 @@
           setNativeValue(comment, comment.value ? `${label}\n\n${comment.value}` : label);
         }
       }
+
+      // 依頼者を、メッセージの投稿者にする（担当＝対応者は自分のまま）
+      await setRequester(modal, sender);
       await sleep(250);
 
       // 「保存せず開いたままにする」オプションがONなら、ここで止めて利用者に委ねる
